@@ -162,6 +162,8 @@ export function VoiceScreen() {
   } | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [loggedIn, setLoggedIn] = useState(false)
+
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
   const undoTimerRef = useRef<number | null>(null)
   const voiceSupported = getSpeechRecognitionCtor() !== null
@@ -873,16 +875,20 @@ export function VoiceScreen() {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowTypedSheet(true)}
-            aria-label="Add typed entry"
-            className="h-12 w-12 shrink-0 rounded-full bg-[var(--color-accent)] text-white flex items-center justify-center shadow-sm cursor-pointer active:scale-95 transition-transform"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
+          {loggedIn ? (
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-medium text-[var(--color-ink)]">Welcome</span>
+              <button onClick={() => setLoggedIn(false)} className="min-h-8 px-2 rounded-full bg-white text-[12px] font-semibold text-[var(--color-ink)] cursor-pointer shrink-0" title="Logout">Logout</button>
+            </div>
+          ) : (
+            <button onClick={() => setLoggedIn(true)} aria-label="Login" className="min-h-12 px-3.5 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center shadow-sm cursor-pointer active:scale-95 transition-transform">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 18v-1a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v1m0 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3m15 0a7 7 0 0 1-7 7H30a7 7 0 0 1-7 7v-7c0-2-2-3-3-3h1c2 0 3 1 3 3m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3"/>
+              </svg>
+              Login
+            </button>
+          )}
+
         </header>
 
         {/* 2. Search customers */}
@@ -1109,6 +1115,24 @@ export function VoiceScreen() {
                 </div>
               </div>
             </div>
+
+            {loggedIn ? (
+              <div className="flex items-center gap-2 text-[14px] font-medium text-[var(--color-ink)]">
+                Welcome
+                <button onClick={() => setLoggedIn(false)} className="min-h-8 px-2 rounded-full bg-white text-[12px] font-semibold text-[var(--color-ink)] cursor-pointer shrink-0" title="Logout">Logout</button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setLoggedIn(true)}
+                aria-label="Login"
+                className="min-h-12 px-3.5 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center shadow-sm cursor-pointer active:scale-95 transition-transform"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18v-1a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v1m0 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3m15 0a7 7 0 0 1-7 7H30a7 7 0 0 1-7 7v-7c0-2-2-3-3-3h1c2 0 3 1 3 3m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3"/>
+                </svg>
+                Login
+              </button>
+            )}
 
             <nav className="space-y-1.5" aria-label="Main navigation">
               {(
