@@ -719,19 +719,26 @@ export function VoiceScreen() {
       <div className="md:hidden mx-auto w-full max-w-[480px] px-4 pt-6 pb-32 space-y-5">
         {/* 1. Header */}
         <header className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setShopDraft(shopName)
-              setEditingShop(true)
-            }}
-            className="text-left cursor-pointer min-h-12 flex items-center"
-            title="Edit shop name"
-          >
-            <h1 className="text-[26px] font-bold tracking-tight leading-tight">
-              Namaste, {shopName}
-            </h1>
-          </button>
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/logo.png"
+              alt="BolKhata"
+              className="h-9 w-9 shrink-0 rounded-full object-cover"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setShopDraft(shopName)
+                setEditingShop(true)
+              }}
+              className="text-left cursor-pointer min-h-12 flex items-center min-w-0"
+              title="Edit shop name"
+            >
+              <h1 className="text-[26px] font-bold tracking-tight leading-tight truncate">
+                Namaste, {shopName}
+              </h1>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -948,9 +955,11 @@ export function VoiceScreen() {
           <div className="space-y-8">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-xl bg-[var(--color-accent)] text-white flex items-center justify-center font-bold text-[15px]">
-                  BK
-                </div>
+                <img
+                  src="/logo.png"
+                  alt="BolKhata"
+                  className="h-9 w-9 rounded-xl object-cover"
+                />
                 <div>
                   <p className="text-[18px] font-bold leading-tight tracking-tight">BolKhata</p>
                   <button
