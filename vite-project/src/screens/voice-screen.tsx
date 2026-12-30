@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { parseVoiceInput } from '../parser'
+import { matchPayment } from '../payment-match'
 import {
   addCustomer,
   addEntry,
@@ -7,6 +8,7 @@ import {
   listCustomers,
   listEntries,
   markPaid,
+  revertPayment,
   setUndoWindow,
   undoEntry,
   type Customer,
@@ -132,6 +134,8 @@ function loadShopName(): string {
 export function VoiceScreen() {
   const [shopName, setShopName] = useState<string>(loadShopName)
   const [editingShop, setEditingShop] = useState(false)
+  const [editPaidId, setEditPaidId] = useState<string | null>(null)
+  const [editPaidValue, setEditPaidValue] = useState('')
   const [shopDraft, setShopDraft] = useState(shopName)
 
   const [desktopTab, setDesktopTab] = useState<DesktopTab>('dashboard')
@@ -149,7 +153,13 @@ export function VoiceScreen() {
   const [draft, setDraft] = useState<DraftEntry | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const [customers, setCustomers] = useState<Record<string, Customer>>({})
-  const [undoBanner, setUndoBanner] = useState<{ id: string; text: string } | null>(null)
+  const [undoBanner, setUndoBanner] = useState<{
+    id: string
+    text: string
+    mode: 'entry' | 'payment'
+    paymentId: string
+    amount: number
+  } | null>(null)
   const [saving, setSaving] = useState(false)
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
@@ -318,22 +328,41 @@ export function VoiceScreen() {
     const customer = Object.values(customers).find(
       (c) => c.name.toLowerCase() === cleanName
     )
-    if (!customer) return
 
-    const oldestPending = entries
-      .filter((entry) => entry.customerId === customer.id && entry.status !== 'paid')
-      .sort((a, b) => a.createdAt - b.createdAt)[0]
-    if (!oldestPending) return
+    const match = matchPayment(customer, payAmount, entries)
 
-    const remaining = Math.max(0, oldestPending.amount - oldestPending.paidAmount)
-    const applied = Math.min(Math.round(payAmount), remaining)
-    if (applied <= 0) return
+    if (match.kind === 'noMatch') {
+      setVoiceStatus('No pending udhaar found for this customer.')
+      return
+    }
+    if (match.kind === 'several') {
+      setVoiceStatus('Several pending entries found — please use Mark Paid on a specific entry.')
+      return
+    }
+    if (match.kind === 'over') {
+      setVoiceStatus(
+        `Amount exceeds pending balance (${formatRupees(match.remaining)}). Blocked.`
+      )
+      return
+    }
+
+    const applied =
+      match.kind === 'exact' ? match.remaining : match.payAmount
 
     setSaving(true)
     try {
-      await markPaid(oldestPending.id, applied)
+      await markPaid(match.entry.id, applied)
       setDraft(null)
       await refreshData()
+      if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
+      setUndoBanner({
+        id: match.entry.id,
+        text: `Recorded ${formatRupees(applied)} payment for ${customer!.name}`,
+        mode: 'payment',
+        paymentId: match.entry.id,
+        amount: applied,
+      })
+      undoTimerRef.current = window.setTimeout(() => setUndoBanner(null), 5000)
     } finally {
       setSaving(false)
     }
@@ -425,7 +454,13 @@ export function VoiceScreen() {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current)
       }
-      setUndoBanner({ id: entry.id, text: `Saved ${formatRupees(entry.amount)} for ${customer.name}` })
+      setUndoBanner({
+        id: entry.id,
+        text: `Saved ${formatRupees(entry.amount)} for ${customer.name}`,
+        mode: 'entry',
+        paymentId: entry.id,
+        amount: entry.amount,
+      })
       undoTimerRef.current = window.setTimeout(() => {
         setUndoBanner(null)
       }, 5000)
@@ -436,20 +471,45 @@ export function VoiceScreen() {
 
   const handleUndo = async () => {
     if (!undoBanner) return
-    const removed = await undoEntry(undoBanner.id)
+    if (undoBanner.mode === 'payment') {
+      await revertPayment(undoBanner.paymentId, undoBanner.amount)
+    } else {
+      await undoEntry(undoBanner.id)
+    }
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current)
     }
     setUndoBanner(null)
-    if (removed) {
-      await refreshData()
-    }
+    await refreshData()
   }
 
   const handleMarkPaid = async (entry: Entry) => {
     const remaining = Math.max(0, entry.amount - entry.paidAmount)
     if (remaining <= 0) return
     await markPaid(entry.id, remaining)
+    if (editPaidId === entry.id) setEditPaidId(null)
+    await refreshData()
+  }
+
+  const handleEditPaid = async (entry: Entry) => {
+    setEditPaidValue(String(entry.paidAmount))
+    setEditPaidId(entry.id)
+  }
+
+  const handleSavePaid = async (entry: Entry) => {
+    if (!editPaidId || editPaidId !== entry.id) return
+    const amount = Number(editPaidValue)
+    if (!Number.isFinite(amount) || amount < 0 || amount > entry.amount) {
+      setVoiceStatus('Invalid amount — must be between 0 and the entry total.')
+      return
+    }
+    if (amount === entry.paidAmount) {
+      setEditPaidId(null)
+      return
+    }
+    await markPaid(entry.id, amount - entry.paidAmount)
+    setEditPaidId(null)
+    setEditPaidValue('')
     await refreshData()
   }
 
@@ -662,54 +722,127 @@ export function VoiceScreen() {
     const phone = customer?.phone?.trim()
     const remaining = Math.max(0, entry.amount - entry.paidAmount)
     const isPaid = entry.status === 'paid'
+    const isEditing = editPaidId === entry.id
     const isOverdue = !isPaid && entry.dueDate < todayStartMs
 
     return (
-      <li
-        key={entry.id}
-        className={`card-surface p-4 flex items-center gap-3 ${isPaid ? 'opacity-65' : ''}`}
-      >
-        <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
-          {getInitials(name)}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold truncate">{name}</p>
-          <p
-            className={`text-[13px] truncate ${
-              isOverdue ? 'text-[#b42318] font-medium' : 'text-[var(--color-muted)]'
-            }`}
-          >
-            {isPaid
-              ? `Paid · ${formatRupees(entry.amount)}`
-              : `${formatDueShort(entry.dueDate, entry.dueHour, todayStartMs)} · ${formatRupees(remaining)}`}
-          </p>
-        </div>
-
-        {!isPaid ? (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleMarkPaid(entry)}
-              className="min-h-12 px-3 rounded-full bg-[#eceeee] text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[#e1e4e4] cursor-pointer transition-colors"
-            >
-              Paid
-            </button>
-            {phone && (
-              <a
-                href={`tel:${phone}`}
-                className="min-h-12 px-4 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center hover:opacity-92 transition-opacity"
-              >
-                Call
-              </a>
-            )}
+      <>
+        <li
+          key={entry.id}
+          className={`card-surface p-4 flex items-center gap-3 transition-all duration-300 ${
+            isPaid ? 'opacity-65' : ''
+          } ${isEditing ? 'border-2 border-[var(--color-accent)] bg-[#eef3ff]' : ''}`}
+        >
+          <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
+            {getInitials(name)}
           </div>
-        ) : (
-          <span className="px-3 py-1 rounded-full bg-[#e8f5ee] text-[#146c43] text-[12px] font-semibold shrink-0">
-            Paid
-          </span>
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold truncate">{name}</p>
+            <p
+              className={`text-[13px] truncate ${
+                isOverdue ? 'text-[#b42318] font-medium' : 'text-[var(--color-muted)]'
+              }`}
+            >
+              {isPaid
+                ? `Paid · ${formatRupees(entry.amount)}`
+                : `${formatDueShort(entry.dueDate, entry.dueHour, todayStartMs)} · ${formatRupees(remaining)}`}
+            </p>
+          </div>
+
+          {!isPaid ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleMarkPaid(entry)}
+                className="min-h-12 px-3 rounded-full bg-[#eceeee] text-[13px] font-semibold text-[var(--color-ink)] hover:bg-[#e1e4e4] cursor-pointer transition-colors"
+              >
+                Paid
+              </button>
+              {phone && (
+                <a
+                  href={`tel:${phone}`}
+                  className="min-h-12 px-4 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center hover:opacity-92 transition-opacity"
+                >
+                  Call
+                </a>
+              )}
+              {isEditing ? (
+                <button
+                  type="button"
+                  onClick={() => setEditPaidId(null)}
+                  className="min-h-12 px-3 rounded-full bg-[#fdecec] text-[13px] font-medium text-[#b42318] hover:bg-[#fdecec] cursor-pointer transition-colors"
+                  title="Cancel"
+                >
+                  ✕
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleEditPaid(entry)}
+                  className="min-h-12 px-3 rounded-full bg-[#eef3ff] text-[13px] font-medium text-[var(--color-accent)] hover:bg-[#d9e9f7] cursor-pointer transition-colors"
+                  title="Edit paid amount"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="px-3 py-1 rounded-full bg-[#e8f5ee] text-[#146c43] text-[12px] font-semibold shrink-0">
+              Paid
+            </span>
+          )}
+        </li>
+
+        {/* Animated inline edit row */}
+        {isEditing && (
+          <li
+            key={`${entry.id}-edit`}
+            className="flex items-center gap-3 transition-all duration-300"
+          >
+            <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
+              {getInitials(name)}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold truncate">{name}</p>
+              <p className="text-[13px] text-[var(--color-muted)]">
+                Paid amount (₹)
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                value={editPaidValue}
+                onChange={(e) => setEditPaidValue(e.target.value)}
+                className="field-input w-32 text-right"
+              />
+              <span className="text-[12px] text-[var(--color-muted)]">
+                of ₹{entry.amount}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditPaidId(null)}
+                className="min-h-10 px-3 rounded-full bg-[#fdecec] text-[12px] font-medium text-[#b42318] hover:bg-[#fdecec] cursor-pointer transition-colors"
+                title="Cancel"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSavePaid(entry)}
+                className="min-h-10 px-3 rounded-full bg-[#1d55e0] text-white text-[12px] font-medium hover:bg-[#1548b5] cursor-pointer transition-colors"
+              >
+                Save
+              </button>
+            </div>
+          </li>
         )}
-      </li>
+      </>
     )
   }
 
@@ -1514,6 +1647,25 @@ export function VoiceScreen() {
                                       >
                                         Call
                                       </a>
+                                    )}
+                                    {editPaidId === entry.id ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditPaidId(null)}
+                                        className="min-h-10 px-3.5 rounded-full bg-[#fdecec] text-[13px] font-medium text-[#b42318] hover:bg-[#fdecec] cursor-pointer"
+                                        title="Cancel"
+                                      >
+                                        ✕
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleEditPaid(entry)}
+                                        className="min-h-10 px-3.5 rounded-full bg-[#eef3ff] text-[13px] font-medium text-[var(--color-accent)] hover:bg-[#d9e9f7] cursor-pointer"
+                                        title="Edit paid amount"
+                                      >
+                                        Edit
+                                      </button>
                                     )}
                                   </div>
                                 ) : (

@@ -22,6 +22,7 @@ type Token = {
   isNumber?: boolean
   numValue?: number
   hadLikhDoNoise?: boolean
+  note?: string
 }
 
 // Hindi numbers 0–99 (Roman ASCII)
@@ -109,6 +110,7 @@ const DEVANAGARI_TOKENS: Record<string, string> = {
   शाम: 'shaam', तारीख: 'tarikh', बजे: 'baje', अभी: 'abhi',
   सोमवार: 'somvaar', मंगलवार: 'mangalvaar', बुधवार: 'budhvaar',
   गुरुवार: 'gurvvaar', शुक्रवार: 'shukravaar', शनिवार: 'shaniwaar', रविवार: 'ravivar',
+  तारिख: 'tarikh',
   जनवरी: 'january', फ़रवरी: 'february', फरवरी: 'february', मार्च: 'march',
   अप्रैल: 'april', मई: 'may', जून: 'june', जुलाई: 'july', अगस्त: 'august',
   सितंबर: 'september', सितम्बर: 'september', अक्टूबर: 'october',
@@ -165,7 +167,7 @@ const UNIT_WORDS = new Set([
   'dozen', 'darjan', 'bottle', 'bag', 'box', 'bori',
 ])
 
-const SCALE_WORDS = new Set(['sau', 'hazaar', 'hazar'])
+const SCALE_WORDS = new Set(['sau', 'hazaar', 'hazar', 'lakh'])
 const FRACTION_WORDS = new Set(['sava', 'dedh', 'dhai', 'paune', 'saadhe'])
 
 const HONORIFICS = new Set(['ji', 'bhai', 'sahab', 'didi', 'chacha', 'uncle'])
@@ -184,24 +186,80 @@ const NOISE_WORDS = new Set([
   'aaj', 'today', 'shaam', 'shaam_ko', 'tonight', 'kal', 'tomorrow', 'parso', 'day_after_tomorrow',
 ])
 
-const PAYMENT_KEYWORDS = new Set(['mila', 'mile', 'jama', 'wapas', 'chukta', 'paid'])
+const PAYMENT_KEYWORDS = new Set(['mila', 'mile', 'jama', 'wapas', 'chukta', 'chuka', 'paid'])
 
 function normalizeDigits(text: string): string {
   return text.replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS[ch] ?? ch)
 }
 
+const ALIASES: Record<string, string> = {
+  // Date word
+  tarik: 'tarikh', tareekh: 'tarikh', taarikh: 'tarikh', tareek: 'tarikh',
+  tarkh: 'tarikh', date: 'tarikh',
+  // Days
+  aj: 'aaj', aaz: 'aaj', kl: 'kal', parson: 'parso', parsoo: 'parso', narso: 'parso',
+  // Time
+  sham: 'shaam', saam: 'shaam',
+  // Weekdays
+  somvar: 'somvaar', somwar: 'somvaar', mangal: 'mangalvaar', mangalvar: 'mangalvaar',
+  budhvar: 'budhvaar', guruvar: 'gurvvaar', veervar: 'gurvvaar', shukravar: 'shukravaar',
+  jumma: 'shukravaar', shanivar: 'shaniwaar', itwar: 'ravivar', ravivaar: 'ravivar',
+  // Months
+  janvari: 'january', farvari: 'february', aprail: 'april', agast: 'august',
+  sitambar: 'september', aktubar: 'october', navambar: 'november', disambar: 'december',
+  // Money words -> noise (handled in NOISE_WORDS too)
+  // Numbers
+  pchas: 'pachaas', so: 'sau', hajar: 'hazaar', hazar: 'hazaar', lakh: 'lakh',
+  // Pay/receive aliases
+  dungi: 'degi', dunga: 'dega', de: 'de',
+}
+
 function cleanToken(raw: string): string {
-  return raw.toLowerCase().replace(/^[.,।!?'"()₹]+|[.,।!?'"()₹]+$/g, '')
+  const base = raw.toLowerCase().replace(/^[.,।!?'"()₹]+|[.,।!?'"()₹]+$/g, '')
+  return ALIASES[base] ?? base
+}
+
+function validCommaGroup(groups: string[]): boolean {
+  if (groups.length < 2) return false
+  if (!groups.every((g) => /^\d+$/.test(g))) return false
+  if (groups[groups.length - 1].length !== 3) return false
+  for (let i = 0; i < groups.length - 1; i++) {
+    if (groups[i].length < 1 || groups[i].length > 3) return false
+  }
+  return true
 }
 
 function tokenizeAndNormalize(text: string): Token[] {
-  const digitNorm = normalizeDigits(text).replace(/,/g, ' , ')
+  const digitNorm = normalizeDigits(text)
+    .replace(/(\d),(\d)/g, '$1COMMA$2')
   const rawParts = digitNorm.split(/\s+/).filter(Boolean)
   const out: Token[] = []
 
   for (const part of rawParts) {
     if (part === ',') {
       out.push({ raw: ',', norm: ',' })
+      continue
+    }
+    // Handle attached comma grouping like "1,500" / "1,50,000"
+    if (part.includes('COMMA')) {
+      const groups = part.split('COMMA')
+      const joined = groups.join('')
+      if (validCommaGroup(groups)) {
+        const stripped = joined.replace(/^[.,।!?'"()₹]+|[.,।!?'"()₹]+$/g, '')
+        // Two groups both >= 2 digits ("50,200") may be two spoken amounts -> mark unsure
+        const ambiguous =
+          groups.length === 2 && groups[0].length >= 2 && groups[1].length >= 2
+        out.push({
+          raw: part,
+          norm: stripped,
+          isNumber: true,
+          numValue: parseFloat(stripped),
+          note: ambiguous ? 'amountUnsure' : undefined,
+        })
+        continue
+      }
+      // Invalid grouping ("1,50" / "1,5000") -> marked number with NaN => amountUnsure
+      out.push({ raw: part, norm: part.toLowerCase(), isNumber: true, numValue: NaN, note: 'amountUnsure' })
       continue
     }
     const stripped = part.replace(/^[.,।!?'"()₹]+|[.,।!?'"()₹]+$/g, '')
@@ -265,7 +323,11 @@ function computeNextTarikhDelta(day: number, now: Date): { deltaDays: number | n
 function getBaseNumber(tok: Token | undefined): number | null {
   if (!tok) return null
   if (tok.norm in ROMAN_NUMBERS) return ROMAN_NUMBERS[tok.norm]
-  if (/^\d+(\.\d+)?$/.test(tok.norm)) return parseFloat(tok.norm)
+  let norm = tok.norm
+  // "1.5k" -> 1500 (whole attached k only)
+  const km = norm.match(/^(\d+(?:\.\d+)?)k$/)
+  if (km) return parseFloat(km[1]) * 1000
+  if (/^\d+(\.\d+)?$/.test(norm)) return parseFloat(norm)
   return null
 }
 
@@ -273,6 +335,7 @@ function isScale(tok: Token | undefined): number | null {
   if (!tok) return null
   if (tok.norm === 'sau' || tok.norm === 'hundred') return 100
   if (tok.norm === 'hazaar' || tok.norm === 'thousand') return 1000
+  if (tok.norm === 'lakh') return 100000
   return null
 }
 
@@ -405,7 +468,14 @@ function collapseNumbersAndPhrases(tokens: Token[]): { tokens: Token[]; hasLikhD
         norm: t0.norm,
         isNumber: true,
         numValue: n0,
+        note: t0.note,
       })
+      continue
+    }
+
+    // Date forms "13-01" / "13/1" are dates, not amounts — pass through untouched
+    if (/^\d{1,2}[/-]\d{1,2}$/.test(t0.norm)) {
+      out.push(t0)
       continue
     }
 
@@ -476,25 +546,42 @@ function stripQuantities(tokens: Token[]): Token[] {
 /**
  * Extract time from "X baje" patterns (e.g., "3 baje" → 15:00).
  */
-function extractBajeTime(tokens: Token[]): { hour: number | null; remainingTokens: Token[] } {
+function extractBajeTime(tokens: Token[]): {
+  hour: number | null
+  unsure: boolean
+  remainingTokens: Token[]
+} {
   const remaining: Token[] = []
   let hour: number | null = null
+  let unsure = false
+
+  const hasSubah = tokens.some(
+    (t) => t.norm === 'subah' || t.norm === 'subha' || t.norm === 'suba'
+  )
+  const hasRaat = tokens.some((t) => t.norm === 'raat')
 
   for (let i = 0; i < tokens.length; i++) {
     const cur = tokens[i]
     const next = tokens[i + 1]
 
     if (cur.isNumber && cur.numValue !== undefined && next?.norm === 'baje') {
-      let h24 = Math.round(cur.numValue)
-      if (h24 < 12) h24 += 12
-      hour = h24
+      const n = Math.round(cur.numValue)
+      if (n >= 1 && n <= 7) {
+        hour = n + 12 // 1-7 baje = PM
+      } else if (n >= 8 && n <= 11) {
+        if (hasSubah) hour = n
+        else if (hasRaat) hour = n + 12
+        else unsure = true // 8-11 without subah/raat is unclear: ask
+      } else if (n === 12) {
+        hour = hasSubah ? 0 : 12
+      }
       i += 1
       continue
     }
     remaining.push(cur)
   }
 
-  return { hour, remainingTokens: remaining }
+  return { hour, unsure, remainingTokens: remaining }
 }
 
 /**
@@ -518,9 +605,52 @@ function extractCalendarDate(
 
   const totalNumberTokens = tokens.filter((t) => t.isNumber).length
 
+  // Slash/dash dates: "13/1" or "13-01" (day/month or month/day)
+  for (let i = 0; i < tokens.length; i++) {
+    const cur = tokens[i]
+    const m = /^(\d{1,2})([/-])(\d{1,2})$/.exec(cur.norm)
+    if (m && m[2] === '/') {
+      const d1 = parseInt(m[1], 10)
+      const d2 = parseInt(m[3], 10)
+      if (d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 12) {
+        matches.push(computeNextDayMonthDelta(d2 - 1, d1, now))
+        continue
+      }
+    }
+    if (m && m[2] === '-') {
+      const d1 = parseInt(m[1], 10)
+      const d2 = parseInt(m[3], 10)
+      if (d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 12) {
+        matches.push(computeNextDayMonthDelta(d2 - 1, d1, now))
+        continue
+      }
+    }
+  }
+
   for (let i = 0; i < tokens.length; i++) {
     const cur = tokens[i]
     const next = tokens[i + 1]
+
+    // Relative day offsets: "<n> din baad" (e.g. "2 din baad" -> +2 days)
+    if (
+      cur.isNumber &&
+      cur.numValue !== undefined &&
+      (next?.norm === 'din' || next?.norm === 'din' || next?.norm === 'din') &&
+      tokens[i + 2]?.norm === 'baad'
+    ) {
+      const total = tokens.slice(i + 1).filter((t) => t.norm === 'din').length
+      const n = cur.numValue * total
+      matches.push({ deltaDays: n, invalid: false })
+      i += 2
+      continue
+    }
+
+    // "agle hafte" / "agle hafte" -> +7 days
+    if (cur.norm === 'agle' && tokens[i + 1]?.norm === 'hafte') {
+      matches.push({ deltaDays: 7, invalid: false })
+      i += 1
+      continue
+    }
 
     // "agle mahine [ki|ko] <day>" (e.g. "agle mahine ki paanch" -> 5th of next month)
     if (cur.norm === 'agle' && next?.norm === 'mahine') {
@@ -600,7 +730,7 @@ function extractCalendarDate(
 }
 
 function getRelativeDueValue(norm: string): 'today' | 'kal' | 'parso' | { weekday: number } | null {
-  if (norm === 'aaj' || norm === 'today' || norm === 'shaam_ko' || norm === 'tonight') return 'today'
+  if (norm === 'aaj' || norm === 'today' || norm === 'shaam' || norm === 'shaam_ko' || norm === 'tonight') return 'today'
   if (norm === 'kal' || norm === 'tomorrow') return 'kal'
   if (norm === 'parso' || norm === 'day_after_tomorrow') return 'parso'
   if (norm in WEEKDAY_MAP) return { weekday: WEEKDAY_MAP[norm] }
@@ -716,7 +846,51 @@ function extractDue(
   return { hour: 18, deltaDays: delta, unsure: false, conflict: false, pastTime: false, working }
 }
 
-function isNameCandidate(tok: Token): boolean {
+// Words that are also common Indian names (Kalu/Das/Sham/Mangal/Jumma/Kal).
+const AMBIGUOUS_NAME_WORDS = new Set(['kal', 'das', 'sham', 'shaam', 'mangal', 'jumma'])
+
+function hasOtherDateOrTime(sentence: Token[], excludeIdx: number): boolean {
+  for (let i = 0; i < sentence.length; i++) {
+    if (i === excludeIdx) continue
+    const t = sentence[i]
+    if (getRelativeDueValue(t.norm) !== null || t.norm === 'tarikh' || t.norm in MONTH_MAP || t.norm in WEEKDAY_MAP) {
+      return true
+    }
+  }
+  return false
+}
+
+function hasOtherNameCandidate(sentence: Token[], excludeIdx: number): boolean {
+  for (let i = 0; i < sentence.length; i++) {
+    if (i === excludeIdx) continue
+    const t = sentence[i]
+    if (AMBIGUOUS_NAME_WORDS.has(t.norm)) continue
+    if (t.isNumber) continue
+    if (t.norm in MONTH_MAP) continue
+    if (t.norm in WEEKDAY_MAP) continue
+    if (UNIT_WORDS.has(t.norm)) continue
+    if (SCALE_WORDS.has(t.norm)) continue
+    if (FRACTION_WORDS.has(t.norm)) continue
+    if (NOISE_WORDS.has(t.norm)) continue
+    if (PAYMENT_KEYWORDS.has(t.norm)) continue
+    if (/^\d/.test(t.norm)) continue
+    return true
+  }
+  return false
+}
+
+function isNameCandidate(tok: Token, sentence?: Token[]): boolean {
+  if (AMBIGUOUS_NAME_WORDS.has(tok.norm) && sentence) {
+    const idx = sentence.indexOf(tok)
+    // Another unambiguous name exists -> ambiguous word is NOT a name
+    if (hasOtherNameCandidate(sentence, idx)) return false
+    // Same ambiguous word repeats later (e.g. "Das 50 das") -> first is a name
+    if (sentence.slice(idx + 1).some((t) => t.norm === tok.norm)) return true
+    // Needs a date/time elsewhere to justify being a name
+    if (!hasOtherDateOrTime(sentence, idx)) return false
+    return true
+  }
+  if (AMBIGUOUS_NAME_WORDS.has(tok.norm)) return true
   if (tok.isNumber) return false
   if (tok.norm in MONTH_MAP) return false
   if (tok.norm in WEEKDAY_MAP) return false
@@ -755,7 +929,7 @@ function extractName(tokens: Token[]): {
     }
   }
   if (waleIdx !== -1) {
-    const hasNameAfterWale = tokens.slice(waleIdx + 1).some(isNameCandidate)
+    const hasNameAfterWale = tokens.slice(waleIdx + 1).some((t) => isNameCandidate(t, tokens))
     if (hasNameAfterWale) {
       start = waleIdx + 1
     }
@@ -763,13 +937,13 @@ function extractName(tokens: Token[]): {
 
   // Check "<person1> aur <person2>" pattern (Rule 4)
   for (let i = start + 1; i < tokens.length - 1; i++) {
-    if (tokens[i].norm === 'aur' && isNameCandidate(tokens[i - 1]) && isNameCandidate(tokens[i + 1])) {
+    if (tokens[i].norm === 'aur' && isNameCandidate(tokens[i - 1], tokens) && isNameCandidate(tokens[i + 1], tokens)) {
       return { name: null, nameUnsure: true, pairNames: [tokens[i - 1].raw, tokens[i + 1].raw] }
     }
   }
 
   for (let i = start; i < tokens.length; i++) {
-    if (isNameCandidate(tokens[i])) {
+    if (isNameCandidate(tokens[i], tokens)) {
       const next = tokens[i + 1]
       if (next && (next.norm === 'wale' || HONORIFICS.has(next.norm))) {
         return { name: `${tokens[i].raw} ${next.raw}`, nameUnsure: false, pairNames: null }
@@ -783,17 +957,23 @@ function extractName(tokens: Token[]): {
 
 function extractAmount(
   tokens: Token[],
-  hasLikhDo: boolean
+  hasLikhDo: boolean,
+  name?: string | null
 ): { value: number | null; unsure: boolean; working: string[] } {
   const working: string[] = []
   const candidates: { idx: number; tok: Token }[] = []
 
   // Rule 5: skip leading "Do" before "ko" if a larger amount appears later,
   // and skip trailing standalone "do" (verb "give") right after a >=100 amount.
+  // Also skip a trailing number that repeats the detected name (e.g. "Das 50 das"
+  // — the trailing "das" is the name, not a second amount).
+  const nameNorm = name ? cleanToken(name) : null
   const hasLargerLater = tokens.slice(2).some((t) => t.isNumber && (t.numValue ?? 0) >= 10)
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]
     if (!t.isNumber || t.numValue === undefined) continue
+    // Skip a token that is actually the detected name (leading "Das" or trailing "das")
+    if (nameNorm && t.norm === nameNorm) continue
     if (i === 0 && t.norm === 'do' && tokens[1]?.norm === 'ko' && hasLargerLater) {
       continue
     }
@@ -853,6 +1033,17 @@ function extractAmount(
     }
   }
 
+  if (candidates.some((c) => c.tok.note === 'amountUnsure')) {
+    return { value: null, unsure: true, working }
+  }
+  if (
+    candidates.some(
+      (c) => typeof c.tok.numValue === 'number' && !Number.isInteger(c.tok.numValue)
+    )
+  ) {
+    return { value: null, unsure: true, working }
+  }
+
   if (candidates.length >= 1) {
     const chosen = candidates[0].tok
     // "do" alongside "likh do" noise → ambiguous, mark unsure
@@ -869,9 +1060,11 @@ function detectPaymentIntent(tokens: Token[]): { isPayment: boolean; isPurchaseB
   const norms = new Set(tokens.map((t) => t.norm))
   const hasKhataSaaf = norms.has('khata') && norms.has('saaf')
   const hasKeyword = tokens.some((t) => PAYMENT_KEYWORDS.has(t.norm))
+  const hasDeDiya = norms.has('de') && norms.has('diya')
+  const hasChukaDiya = norms.has('chuka') && norms.has('diya')
   const isPurchaseBalance = norms.has('diya') && norms.has('baaki')
   return {
-    isPayment: (hasKeyword || hasKhataSaaf) && !isPurchaseBalance,
+    isPayment: (hasKeyword || hasKhataSaaf || hasDeDiya || hasChukaDiya) && !isPurchaseBalance,
     isPurchaseBalance,
   }
 }
@@ -915,7 +1108,7 @@ export function parseVoiceInput(spokenText: string, now: Date): {
   const noQtyTokens = stripQuantities(collapsedTokens)
 
   // Step 4: Extract "X baje" time
-  const { hour: bajeHour, remainingTokens: afterBaje } = extractBajeTime(noQtyTokens)
+  const { hour: bajeHour, unsure: bajeUnsure, remainingTokens: afterBaje } = extractBajeTime(noQtyTokens)
 
   // Step 5: Extract calendar dates ("15 january", "15 jan", "15 tarikh", "15 ko", "agle mahine ki 5")
   const calDate = extractCalendarDate(afterBaje, now)
@@ -943,7 +1136,8 @@ export function parseVoiceInput(spokenText: string, now: Date): {
 
   const { value: amount, unsure: amountUnsureFromNums, working: amountWorking } = extractAmount(
     remainingTokens,
-    hasLikhDo
+    hasLikhDo,
+    name
   )
   working.push(...amountWorking)
 
@@ -979,7 +1173,20 @@ export function parseVoiceInput(spokenText: string, now: Date): {
     }
   }
 
-  const finalHour: number | null = bajeHour !== null ? bajeHour : dueHour
+  // Rule: a time without a date means today
+  if (bajeHour !== null && !calDate.found && relDue.unsure) {
+    deltaDays = 0
+    dateUnsure = false
+  }
+  if (bajeUnsure) dateUnsure = true
+
+  // If the resolved time has already passed today, ask (do not silently move)
+  if (bajeHour !== null && bajeHour < now.getHours() && deltaDays === 0 && !bajeUnsure) {
+    dateUnsure = true
+    pastTime = true
+  }
+
+  const finalHour: number | null = bajeUnsure ? null : bajeHour !== null ? bajeHour : dueHour
   const amountUnsure = !splitEntries && amountUnsureFromNums
 
   const errors: string[] = []

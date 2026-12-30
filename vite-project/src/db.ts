@@ -101,6 +101,21 @@ export async function markPaid(id: string, amount: number): Promise<void> {
   await db.put('entries', e)
 }
 
+export async function revertPayment(id: string, amount: number): Promise<boolean> {
+  const db = await getDb()
+  const e = await db.get('entries', id)
+  if (!e) return false
+  e.paidAmount = Math.max(0, e.paidAmount - amount)
+  if (e.paidAmount === 0) {
+    e.status = 'pending'
+    e.paidAt = undefined
+  } else {
+    e.status = 'partial'
+  }
+  await db.put('entries', e)
+  return true
+}
+
 export async function undoEntry(id: string): Promise<boolean> {
   const db = await getDb()
   const e = await db.get('entries', id)
