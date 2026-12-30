@@ -875,46 +875,58 @@ export function VoiceScreen() {
             </button>
           </div>
 
-          {loggedIn ? (
-            <div className="flex items-center gap-2">
-              <span className="text-[14px] font-medium text-[var(--color-ink)]">Welcome</span>
-              <button onClick={() => setLoggedIn(false)} className="min-h-8 px-2 rounded-full bg-white text-[12px] font-semibold text-[var(--color-ink)] cursor-pointer shrink-0" title="Logout">Logout</button>
-            </div>
-          ) : (
-            <button onClick={() => setLoggedIn(true)} aria-label="Login" className="min-h-12 px-3.5 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center shadow-sm cursor-pointer active:scale-95 transition-transform">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 18v-1a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v1m0 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3m15 0a7 7 0 0 1-7 7H30a7 7 0 0 1-7 7v-7c0-2-2-3-3-3h1c2 0 3 1 3 3m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3"/>
-              </svg>
-              Login
-            </button>
-          )}
-
         </header>
 
         {/* 2. Search customers */}
-        <div className="relative">
-          <svg
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7f868d] pointer-events-none"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search customers"
-            aria-label="Search customers"
-            className="w-full min-h-12 rounded-full bg-[var(--color-pill)] pl-11 pr-4 text-[15px] text-[var(--color-ink)] placeholder:text-[#7f868d] outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
-          />
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <svg
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7f868d] pointer-events-none"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search customers"
+              aria-label="Search customers"
+              className="w-full min-h-12 rounded-full bg-[var(--color-pill)] pl-11 pr-4 text-[15px] text-[var(--color-ink)] placeholder:text-[#7f868d] outline-none focus:ring-2 focus:ring-[var(--color-accent)]/25"
+            />
+          </div>
+          {loggedIn ? (
+            <button
+              type="button"
+              onClick={() => setLoggedIn(false)}
+              className="h-12 px-3.5 shrink-0 rounded-full bg-white text-[13px] font-semibold text-[var(--color-ink)] cursor-pointer shadow-sm active:scale-95 transition-all"
+              title="Logout"
+            >
+              Logout
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setLoggedIn(true)}
+              aria-label="Login"
+              className="h-12 px-3.5 shrink-0 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer hover:bg-[#184bc7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 active:scale-95 transition-all"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                <path d="m10 17 5-5-5-5" />
+                <path d="M15 12H3" />
+              </svg>
+              <span>Login</span>
+            </button>
+          )}
         </div>
 
         {/* 3. Big number: collected today */}
@@ -1116,24 +1128,6 @@ export function VoiceScreen() {
               </div>
             </div>
 
-            {loggedIn ? (
-              <div className="flex items-center gap-2 text-[14px] font-medium text-[var(--color-ink)]">
-                Welcome
-                <button onClick={() => setLoggedIn(false)} className="min-h-8 px-2 rounded-full bg-white text-[12px] font-semibold text-[var(--color-ink)] cursor-pointer shrink-0" title="Logout">Logout</button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setLoggedIn(true)}
-                aria-label="Login"
-                className="min-h-12 px-3.5 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center shadow-sm cursor-pointer active:scale-95 transition-transform"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18v-1a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v1m0 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3m15 0a7 7 0 0 1-7 7H30a7 7 0 0 1-7 7v-7c0-2-2-3-3-3h1c2 0 3 1 3 3m0-3a7 7 0 0 0-7 7H3a7 7 0 0 0-7 7v-7c0-2 2-3 3-3h1c2 0 3 1 3 3"/>
-                </svg>
-                Login
-              </button>
-            )}
-
             <nav className="space-y-1.5" aria-label="Main navigation">
               {(
                 [
@@ -1230,7 +1224,7 @@ export function VoiceScreen() {
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="relative w-72 lg:w-80">
+                <div className="relative w-[320px] shrink-0">
                   <svg
                     className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7f868d] pointer-events-none"
                     width="18"
@@ -1254,6 +1248,30 @@ export function VoiceScreen() {
                     className="w-full min-h-12 rounded-full bg-white border border-black/6 pl-11 pr-4 text-[14px] text-[var(--color-ink)] placeholder:text-[#7f868d] outline-none focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-accent)]/15"
                   />
                 </div>
+                {loggedIn ? (
+                  <button
+                    type="button"
+                    onClick={() => setLoggedIn(false)}
+                    className="h-12 px-3.5 shrink-0 rounded-full bg-white border border-black/6 text-[13px] font-semibold text-[var(--color-ink)] cursor-pointer shadow-sm active:scale-95 transition-all"
+                    title="Logout"
+                  >
+                    Logout
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLoggedIn(true)}
+                    aria-label="Login"
+                    className="h-12 px-3.5 shrink-0 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer hover:bg-[#184bc7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 active:scale-95 transition-all"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                      <path d="m10 17 5-5-5-5" />
+                      <path d="M15 12H3" />
+                    </svg>
+                    <span>Login</span>
+                  </button>
+                )}
               </div>
             </header>
 
