@@ -800,20 +800,19 @@ export function VoiceScreen() {
         {isEditing && (
           <li
             key={`${entry.id}-edit`}
-            className="flex items-center gap-3 transition-all duration-300"
+            className="card-surface p-4 flex flex-col sm:flex-row sm:items-center gap-3 transition-all duration-300"
           >
-            <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
-              {getInitials(name)}
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
+                {getInitials(name)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold truncate">{name}</p>
+                <p className="text-[13px] text-[var(--color-muted)]">Paid amount (₹)</p>
+              </div>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold truncate">{name}</p>
-              <p className="text-[13px] text-[var(--color-muted)]">
-                Paid amount (₹)
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="grid grid-cols-[1fr_auto] sm:flex sm:items-center gap-2">
               <input
                 type="number"
                 min="0"
@@ -821,26 +820,28 @@ export function VoiceScreen() {
                 inputMode="numeric"
                 value={editPaidValue}
                 onChange={(e) => setEditPaidValue(e.target.value)}
-                className="field-input w-32 text-right"
+                className="field-input w-full sm:w-32 text-right"
               />
-              <span className="text-[12px] text-[var(--color-muted)]">
+              <span className="hidden sm:inline text-[12px] text-[var(--color-muted)]">
                 of ₹{entry.amount}
               </span>
-              <button
-                type="button"
-                onClick={() => setEditPaidId(null)}
-                className="min-h-10 px-3 rounded-full bg-[#fdecec] text-[12px] font-medium text-[#b42318] hover:bg-[#fdecec] cursor-pointer transition-colors"
-                title="Cancel"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSavePaid(entry)}
-                className="min-h-10 px-3 rounded-full bg-[#1d55e0] text-white text-[12px] font-medium hover:bg-[#1548b5] cursor-pointer transition-colors"
-              >
-                Save
-              </button>
+              <div className="col-span-2 grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditPaidId(null)}
+                  className="min-h-12 px-3 rounded-full bg-[#fdecec] text-[13px] font-medium text-[#b42318] hover:bg-[#fdecec] cursor-pointer transition-colors"
+                  title="Cancel"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSavePaid(entry)}
+                  className="min-h-12 px-3 rounded-full bg-[#1d55e0] text-white text-[13px] font-medium hover:bg-[#1548b5] cursor-pointer transition-colors"
+                >
+                  Save
+                </button>
+              </div>
             </div>
           </li>
         )}
@@ -858,7 +859,7 @@ export function VoiceScreen() {
             <img
               src="/logo.png"
               alt="BolKhata"
-              className="h-9 w-9 shrink-0 rounded-full object-cover"
+              className="h-9 w-9 shrink-0 object-contain"
             />
             <button
               type="button"
@@ -929,6 +930,31 @@ export function VoiceScreen() {
           )}
         </div>
 
+        <nav className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 shadow-sm" aria-label="Mobile navigation">
+          {(
+            [
+              { id: 'dashboard', label: 'Home' },
+              { id: 'entries', label: 'Entries' },
+              { id: 'customers', label: 'Customers' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setDesktopTab(item.id)}
+              className={`min-h-12 rounded-xl text-[13px] font-semibold transition-colors ${
+                desktopTab === item.id
+                  ? 'bg-[#eef3ff] text-[var(--color-accent)]'
+                  : 'text-[var(--color-muted)]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {desktopTab === 'dashboard' && (
+          <>
         {/* 3. Big number: collected today */}
         <section className="pt-1">
           <p className="text-[48px] font-bold leading-none tracking-tight">
@@ -1067,11 +1093,130 @@ export function VoiceScreen() {
             </ul>
           )}
         </section>
+          </>
+        )}
+
+        {desktopTab === 'entries' && (
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-[18px] font-bold tracking-tight">All entries</h2>
+              <p className="text-[13px] text-[var(--color-muted)] mt-0.5">
+                {entries.length} total · {formatRupees(stats.totalDue)} pending
+              </p>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'overdue', label: 'Overdue' },
+                  { id: 'pending', label: 'Pending' },
+                  { id: 'paid', label: 'Paid' },
+                ] as const
+              ).map((filter) => (
+                <button
+                  key={filter.id}
+                  type="button"
+                  onClick={() => setEntryFilter(filter.id)}
+                  className={`min-h-12 rounded-full px-2 text-[12px] font-semibold ${
+                    entryFilter === filter.id
+                      ? 'bg-[var(--color-accent)] text-white'
+                      : 'bg-white text-[var(--color-muted)]'
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredTableEntries.length === 0 ? (
+              <div className="card-surface p-6 text-center space-y-1">
+                <p className="text-[15px] font-semibold">No entries found</p>
+                <p className="text-[13px] text-[var(--color-muted)]">
+                  Try another filter or customer search.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {filteredTableEntries.map(renderEntryRow)}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {desktopTab === 'customers' && (
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-[18px] font-bold tracking-tight">Customers</h2>
+              <p className="text-[13px] text-[var(--color-muted)] mt-0.5">
+                {stats.customerCount} customers · {stats.customersWithPhone} with phone
+              </p>
+            </div>
+
+            {filteredCustomers.length === 0 ? (
+              <div className="card-surface p-6 text-center space-y-1">
+                <p className="text-[15px] font-semibold">No customers found</p>
+                <p className="text-[13px] text-[var(--color-muted)]">
+                  Add an udhaar entry using Speak or the + button.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredCustomers.map((row) => (
+                  <div key={row.customer.id} className="card-surface p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-11 w-11 shrink-0 rounded-full bg-[#eceeee] flex items-center justify-center text-[13px] font-bold text-[#3f444c]">
+                        {getInitials(row.customer.name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-bold truncate">{row.customer.name}</p>
+                        <p className="text-[13px] text-[var(--color-muted)] truncate">
+                          {row.customer.phone || 'No phone number'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 border-t border-black/5 pt-3">
+                      <div>
+                        <p className="text-[12px] text-[var(--color-muted)]">Pending</p>
+                        <p className="text-[17px] font-bold">{formatRupees(row.due)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[12px] text-[var(--color-muted)]">Paid</p>
+                        <p className="text-[17px] font-bold text-[#146c43]">{formatRupees(row.paid)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(row.customer.name)
+                          setEntryFilter('all')
+                          setDesktopTab('entries')
+                        }}
+                        className="min-h-12 px-2 text-[13px] font-semibold text-[var(--color-accent)]"
+                      >
+                        {row.entriesCount} {row.entriesCount === 1 ? 'entry' : 'entries'}
+                      </button>
+                      {row.customer.phone && (
+                        <a
+                          href={`tel:${row.customer.phone}`}
+                          className="min-h-12 px-4 rounded-full bg-[var(--color-accent)] text-white text-[13px] font-semibold inline-flex items-center justify-center"
+                        >
+                          Call
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Fixed bottom thumb-reachable Mic button (mobile only) */}
       <div className="fixed bottom-0 left-0 right-0 z-20 pointer-events-none md:hidden">
-        <div className="mx-auto max-w-[480px] px-4 pb-5 pt-6 bg-gradient-to-t from-[#f2f3f3] via-[#f2f3f3]/95 to-transparent flex items-center justify-center gap-3 pointer-events-auto">
+        <div className="mx-auto max-w-[480px] px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-6 bg-gradient-to-t from-[#f2f3f3] via-[#f2f3f3]/95 to-transparent flex items-center justify-center gap-3 pointer-events-auto">
           <button
             type="button"
             onClick={() => setLang((prev) => (prev === 'hi-IN' ? 'en-IN' : 'hi-IN'))}
@@ -1079,6 +1224,15 @@ export function VoiceScreen() {
             className="min-h-12 px-3.5 rounded-full bg-white text-[13px] font-semibold text-[var(--color-ink)] shadow-sm border border-black/5 cursor-pointer"
           >
             {lang === 'hi-IN' ? 'हिन्दी' : 'EN'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTypedSheet(true)}
+            aria-label="Add udhaar entry"
+            className="h-12 w-12 shrink-0 rounded-full bg-white text-[28px] leading-none font-semibold text-[var(--color-accent)] shadow-sm border border-black/5 cursor-pointer"
+          >
+            +
           </button>
 
           <button
@@ -1109,7 +1263,7 @@ export function VoiceScreen() {
                 <img
                   src="/logo.png"
                   alt="BolKhata"
-                  className="h-9 w-9 rounded-xl object-cover"
+                  className="h-9 w-9 object-contain"
                 />
                 <div>
                   <p className="text-[18px] font-bold leading-tight tracking-tight">BolKhata</p>
@@ -1818,7 +1972,7 @@ export function VoiceScreen() {
             <button
               type="button"
               onClick={() => setVoiceStatus(null)}
-              className="min-h-10 px-2 font-semibold text-[var(--color-accent)] cursor-pointer shrink-0"
+              className="min-h-12 px-2 font-semibold text-[var(--color-accent)] cursor-pointer shrink-0"
             >
               OK
             </button>
@@ -1827,8 +1981,8 @@ export function VoiceScreen() {
       )}
 
       {showTypedSheet && (
-        <div className="fixed inset-0 z-40 bg-black/35 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-[448px] bg-white rounded-3xl p-5 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-40 bg-black/35 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-[448px] max-h-[calc(100dvh-32px)] overflow-y-auto bg-white rounded-3xl p-5 space-y-4 shadow-xl my-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-[20px] font-bold">New udhaar entry</h2>
               <button
@@ -1885,8 +2039,8 @@ export function VoiceScreen() {
       )}
 
       {editingShop && (
-        <div className="fixed inset-0 z-40 bg-black/35 flex items-end sm:items-center justify-center p-4">
-          <div className="w-full max-w-[448px] bg-white rounded-3xl p-5 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-40 bg-black/35 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-[448px] max-h-[calc(100dvh-32px)] overflow-y-auto bg-white rounded-3xl p-5 space-y-4 shadow-xl my-auto">
             <h2 className="text-[20px] font-bold">Shop name</h2>
             <form onSubmit={handleSaveShopName} className="space-y-4">
               <input
@@ -1916,7 +2070,7 @@ export function VoiceScreen() {
 
       {draft && (
         <div className="fixed inset-0 z-50 bg-black/35 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-[448px] bg-white rounded-3xl p-5 space-y-4 shadow-xl my-auto">
+          <div className="w-full max-w-[448px] max-h-[calc(100dvh-32px)] overflow-y-auto bg-white rounded-3xl p-5 space-y-4 shadow-xl my-auto">
             <div>
               <h2 className="text-[20px] font-bold">Confirm before saving</h2>
               <p className="text-[13px] text-[var(--color-muted)] mt-0.5">
